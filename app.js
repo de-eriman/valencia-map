@@ -80,13 +80,13 @@ const on = { now: false, rec: false, free: false, two: false, work: false, chain
 const cats = new Set();
 const recOf = id => recs && recs.map.get(id);
 
-function walk(p) {
+// Metres in a straight line from the live location, used only to sort the list.
+function dist(p) {
   if (!me) return null;
   const R = 6371000, r = Math.PI / 180, [a, o] = p.ll;
   const h = Math.sin((a - me[0]) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(me[0] * r) * Math.sin((o - me[1]) * r / 2) ** 2;
-  return Math.max(1, Math.round(2 * R * Math.asin(Math.sqrt(h)) * 1.3 / 80));
+  return 2 * R * Math.asin(Math.sqrt(h));
 }
-const walkText = m => m < 90 ? `≈ ${m} мин пешком` : `≈ ${Math.round(m * 80 / 1300)} км`;
 
 function visible(p) {
   const s = statusOf(p);
@@ -169,7 +169,7 @@ function draw() {
     M = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
   $("when").textContent = `${W[d.dow]}, ${d.day} ${M[d.month]}, ${clock(d.min)}`;
   chips();
-  const shown = PLACES.filter(visible).map(p => ({ p, s: statusOf(p), r: recOf(p.id), m: walk(p) }));
+  const shown = PLACES.filter(visible).map(p => ({ p, s: statusOf(p), r: recOf(p.id), m: dist(p) }));
   const ids = new Set(shown.map(o => o.p.id));
   for (const p of PLACES) {
     const { el } = pins.get(p.id), r = recOf(p.id), s = statusOf(p);
@@ -180,10 +180,10 @@ function draw() {
   const rank = o => o.s.open === true ? 0 : o.s.open === null ? 1 : 2;
   shown.sort((a, b) => (a.r ? a.r.level : 9) - (b.r ? b.r.level : 9) || rank(a) - rank(b) || (a.m ?? 0) - (b.m ?? 0));
   $("count").textContent = shown.length + " " + places(shown.length) + ", открыто " + shown.filter(o => o.s.open === true).length;
-  $("list").innerHTML = shown.map(({ p, s, r, m }) => `<button type="button" class="row" data-id="${p.id}">
+  $("list").innerHTML = shown.map(({ p, s, r }) => `<button type="button" class="row" data-id="${p.id}">
     <span class="ico${r ? " rec" : ""}" style="--c:${CATS[p.c].c};--r:${r ? LEVEL[r.level][0] : ""}">${CATS[p.c].e}</span>
     <span><strong>${esc(p.n)}</strong><span class="meta"><span class="${s.cls}">${esc(s.txt)}</span></span>
-    <span class="meta">${esc(priceText(p))}${m ? ", " + walkText(m) : ""}</span>${r ? `<span class="why">${esc(r.why)}</span>` : ""}</span></button>`).join("")
+    <span class="meta">${esc(priceText(p))}</span>${r ? `<span class="why">${esc(r.why)}</span>` : ""}</span></button>`).join("")
     || `<p class="empty">Ничего не подошло. Убери один из фильтров.</p>`;
 }
 $("list").addEventListener("click", e => { const b = e.target.closest(".row"); if (b) openCard(b.dataset.id); });
@@ -222,7 +222,7 @@ $("card").addEventListener("click", e => { const z = e.target.closest("[data-zoo
 function openCard(id) {
   const p = byId[id]; if (!p) return;
   sel = id; setPos("low"); draw();
-  const s = statusOf(p), r = recOf(id), m = walk(p), h = todayHours(p), q = encodeURIComponent(p.n + ", " + p.a + ", Valencia");
+  const s = statusOf(p), r = recOf(id), h = todayHours(p), q = encodeURIComponent(p.n + ", " + p.a + ", Valencia");
   const trust = ["Часы не проверены, глянь в Google", "Часы из одного источника", "Часы проверены"][p.trust];
   $("card").innerHTML = `<div class="head"><span class="ico" style="--c:${CATS[p.c].c}">${CATS[p.c].e}</span>
       <div><h2>${esc(p.n)}</h2><span class="${s.cls}">${esc(s.txt)}</span></div>
@@ -230,7 +230,6 @@ function openCard(id) {
     ${r ? `<p class="adv" style="--r:${LEVEL[r.level][0]}">⭐ ${esc(r.why)}</p>` : ""}
     <p>${esc(p.t)}</p>
     <dl><dt>Цена</dt><dd>${esc(priceText(p))}</dd>
-      ${m ? `<dt>Идти</dt><dd>${walkText(m)}</dd>` : ""}
       ${h ? `<dt>Сегодня</dt><dd>${esc(h)}</dd>` : ""}
       <dt>Адрес</dt><dd>${esc(p.a)}</dd></dl>
     <p><small>${esc(p.hn || trust)}${p.to ? `. Идёт до ${p.to.slice(8)}.${p.to.slice(5, 7)}` : ""}</small></p>

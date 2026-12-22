@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Валенсия">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <div id="map" aria-label="Карта Валенсии"></div>
@@ -33,14 +33,17 @@
     <div id="recs" hidden></div>
     <div id="cats" role="group" aria-label="Категории"></div>
     <div id="list"></div>
-    <p id="foot">Часы и цены собраны 22.12.2026, перед праздниками проверяй в Google Maps.</p>
+    <p id="foot">Часы и цены собраны 22.12.2026, перед праздниками проверяй в Google Maps. Синие метки WC это городские туалеты из OpenStreetMap, они видны при приближении. Открыты ли они, не проверено.</p>
   </div>
 </section>
 
 <section id="card" hidden aria-label="Место"></section>
 
+<div id="zoom" role="dialog" aria-label="Фото" hidden></div>
+
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="places.js"></script>
-<script src="app.js"></script>
+<script src="places.js?v=5"></script>
+<script src="inside.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

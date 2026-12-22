@@ -126,6 +126,10 @@ map.on("style.load", () => {
     map.setPaintProperty(l.id, "text-halo-color", "#14171d");
     map.setPaintProperty(l.id, "text-halo-width", 1.2);
   }
+  // public toilets from OpenStreetMap, shown when zoomed in
+  const wc = { source: "openmaptiles", "source-layer": "poi", minzoom: 14, filter: ["==", ["get", "class"], "toilets"] };
+  map.addLayer({ ...wc, id: "wc-dot", type: "circle", paint: { "circle-radius": 11, "circle-color": "#2563eb", "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 } });
+  map.addLayer({ ...wc, id: "wc-text", type: "symbol", layout: { "text-field": "WC", "text-font": ["Noto Sans Regular"], "text-size": 11, "text-allow-overlap": true, "text-ignore-placement": true }, paint: { "text-color": "#fff" } });
 });
 const zoomClass = () => $("map").classList.toggle("far", map.getZoom() < 14.2);
 map.on("zoom", zoomClass); zoomClass();
@@ -193,6 +197,28 @@ function fit() {
   map.fitBounds(b, { padding: { top: 90, bottom: sheet, left: 50, right: 70 }, maxZoom: 15.5 });
 }
 
+// ---------- what is inside: toilets, layout, photos ----------
+const WC_NOTE = ["не подтверждено", "по отзывам и путеводителям", "по официальным данным"];
+const small = u => u.replace("/960px-", "/500px-");
+const wcHtml = i => i ? `<div class="wc ok${i.ok}"><b>WC</b><span>${esc(i.wc)}<small>${WC_NOTE[i.ok]}</small></span></div>` : "";
+function insideHtml(id) {
+  const i = INSIDE[id]; if (!i) return "";
+  const scheme = i.svg ? `<figure class="scheme" data-zoom="svg">${SCHEME[i.svg]}</figure><small>Упрощённая схема этажа 0, нарисована по официальному плану. Нажми, чтобы увеличить.</small>` : "";
+  const pic = i.pic ? `<figure class="scheme light" data-zoom="pic"><img src="${esc(i.pic[0])}" alt="${esc(i.pic[1])}" loading="lazy" referrerpolicy="no-referrer"></figure><small>${esc(i.pic[1])}. <a href="${esc(i.pic[2])}" target="_blank" rel="noopener">Сайт музея</a></small>` : "";
+  const link = i.link ? `<p><a href="${esc(i.link[1])}" target="_blank" rel="noopener">${esc(i.link[0])}</a></p>` : "";
+  return `<h3>Как устроено внутри</h3><ul>${i.plan.map(x => `<li>${esc(x)}</li>`).join("")}</ul>${scheme}${pic}${link}
+    <h3>Как выглядит</h3><div class="shots">${i.img.map((f, n) => `<figure><img src="${esc(small(f.u))}" alt="${esc(f.c)}" loading="lazy" referrerpolicy="no-referrer" data-zoom="${n}">
+      <figcaption>${esc(f.c)}<a href="${esc(f.p)}" target="_blank" rel="noopener">${esc(f.by)}, ${esc(f.lic)}</a></figcaption></figure>`).join("")}</div>`;
+}
+function zoomIn(id, key) {
+  const i = INSIDE[id];
+  $("zoom").innerHTML = (key === "svg" ? `<div class="big">${SCHEME[i.svg]}</div>` : key === "pic" ? `<div class="big light"><img src="${esc(i.pic[0])}" alt="" referrerpolicy="no-referrer"></div>`
+    : `<img src="${esc(i.img[key].u)}" alt="${esc(i.img[key].c)}" referrerpolicy="no-referrer">`) + `<button type="button" class="x" aria-label="Закрыть">×</button>`;
+  $("zoom").hidden = false;
+}
+$("zoom").addEventListener("click", () => { $("zoom").hidden = true; });
+$("card").addEventListener("click", e => { const z = e.target.closest("[data-zoom]"); if (z && sel) zoomIn(sel, z.dataset.zoom); });
+
 function openCard(id) {
   const p = byId[id]; if (!p) return;
   sel = id; setPos("low"); draw();
@@ -208,8 +234,8 @@ function openCard(id) {
       ${h ? `<dt>Сегодня</dt><dd>${esc(h)}</dd>` : ""}
       <dt>Адрес</dt><dd>${esc(p.a)}</dd></dl>
     <p><small>${esc(p.hn || trust)}${p.to ? `. Идёт до ${p.to.slice(8)}.${p.to.slice(5, 7)}` : ""}</small></p>
-    <div class="go"><a href="https://www.google.com/maps/dir/?api=1&destination=${p.ll[0]},${p.ll[1]}&travelmode=walking" target="_blank" rel="noopener">Маршрут</a>
-      <a href="https://www.google.com/maps/search/?api=1&query=${q}" target="_blank" rel="noopener">Открыть в Google</a></div>`;
+    ${wcHtml(INSIDE[id])}<div class="go"><a href="https://www.google.com/maps/dir/?api=1&destination=${p.ll[0]},${p.ll[1]}&travelmode=walking" target="_blank" rel="noopener">Маршрут</a>
+      <a href="https://www.google.com/maps/search/?api=1&query=${q}" target="_blank" rel="noopener">Открыть в Google</a></div>${insideHtml(id)}`;
   $("card").hidden = false; $("card").scrollTop = 0;
   $("card").querySelector(".x").onclick = closeCard;
   map.easeTo({ center: [p.ll[1], p.ll[0]], zoom: Math.max(map.getZoom(), 15.3), padding: { bottom: Math.min($("card").offsetHeight, innerHeight * .6), top: 60, left: 0, right: 0 } });

@@ -159,6 +159,7 @@ $("cats").addEventListener("click", e => {
   b.setAttribute("aria-pressed", cats.has(k)); draw();
 });
 
+const places = n => n % 10 === 1 && n % 100 !== 11 ? "место" : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "места" : "мест";
 function draw() {
   const d = madrid(), W = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"],
     M = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
@@ -174,7 +175,7 @@ function draw() {
   }
   const rank = o => o.s.open === true ? 0 : o.s.open === null ? 1 : 2;
   shown.sort((a, b) => (a.r ? a.r.level : 9) - (b.r ? b.r.level : 9) || rank(a) - rank(b) || (a.m ?? 0) - (b.m ?? 0));
-  $("count").textContent = shown.length + " мест, открыто " + shown.filter(o => o.s.open === true).length;
+  $("count").textContent = shown.length + " " + places(shown.length) + ", открыто " + shown.filter(o => o.s.open === true).length;
   $("list").innerHTML = shown.map(({ p, s, r, m }) => `<button type="button" class="row" data-id="${p.id}">
     <span class="ico${r ? " rec" : ""}" style="--c:${CATS[p.c].c};--r:${r ? LEVEL[r.level][0] : ""}">${CATS[p.c].e}</span>
     <span><strong>${esc(p.n)}</strong><span class="meta"><span class="${s.cls}">${esc(s.txt)}</span></span>
@@ -188,7 +189,8 @@ function fit() {
   if (!pts.length || !Object.values(on).some(Boolean)) return;
   const b = new maplibregl.LngLatBounds();
   pts.forEach(p => b.extend([p.ll[1], p.ll[0]]));
-  map.fitBounds(b, { padding: { top: 90, bottom: 130, left: 50, right: 70 }, maxZoom: 15.5 });
+  const sheet = Math.min(innerHeight * .6, innerHeight - $("sheet").getBoundingClientRect().top + 40);
+  map.fitBounds(b, { padding: { top: 90, bottom: sheet, left: 50, right: 70 }, maxZoom: 15.5 });
 }
 
 function openCard(id) {

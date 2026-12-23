@@ -261,7 +261,7 @@ function openCard(id) {
       ${h ? `<dt>Сегодня</dt><dd>${esc(h)}</dd>` : ""}
       <dt>Адрес</dt><dd>${esc(p.a)}</dd></dl>
     <p><small>${esc(p.hn || trust)}${p.to ? `. Идёт до ${p.to.slice(8)}.${p.to.slice(5, 7)}` : ""}</small></p>
-    ${wcHtml(INSIDE[id])}${sitHtml(INSIDE[id])}<div class="go"><a href="https://www.google.com/maps/dir/?api=1&destination=${p.ll[0]},${p.ll[1]}&travelmode=walking" target="_blank" rel="noopener">Маршрут</a>
+    ${wcHtml(INSIDE[id])}${sitHtml(INSIDE[id])}<div class="go"><a href="https://www.google.com/maps/dir/?api=1&destination=${(p.gate || p.ll).join()}&travelmode=walking" target="_blank" rel="noopener">Маршрут</a>
       <a href="https://www.google.com/maps/search/?api=1&query=${q}" target="_blank" rel="noopener">Открыть в Google</a></div>${insideHtml(id)}`;
   $("card").hidden = false; $("card").scrollTop = 0;
   $("card").querySelector(".x").onclick = closeCard;
@@ -348,7 +348,7 @@ async function loadRoute() {
   if (!route) on.route = false;
   $("route").hidden = !route;
   if (route) {
-    const ll = id => byId[id].ll.join(), main = r.stops.filter(s => !s.opt);
+    const ll = id => (byId[id].gate || byId[id].ll).join(), main = r.stops.filter(s => !s.opt);
     const all = "https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=" + ll(main[main.length - 1].id) + "&waypoints=" + encodeURIComponent(main.slice(0, -1).map(s => ll(s.id)).join("|"));
     $("route").innerHTML = `<h2>🚶 ${esc(r.title)}</h2><p>${esc(r.intro)}</p><ol>${r.stops.map((s, n) => `<li${s.opt ? ' class="opt"' : ""}><button type="button" data-id="${s.id}"><b>${n + 1}</b>
       <span><strong>${esc(byId[s.id].n)}</strong><em>${esc(s.time)}${s.opt ? ", по желанию" : ""}</em>${esc(s.do)}</span></button>${s.next ? `<small>${esc(s.next)}</small>` : ""}</li>`).join("")}</ol>

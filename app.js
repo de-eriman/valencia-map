@@ -157,7 +157,7 @@ for (const p of PLACES) {
 map.on("click", closeCard);
 
 // ---------- drawing ----------
-const CHIPS = [["route", "🚶 Маршрут"], ["rec", "⭐ Советы"], ["now", "Открыто сейчас"], ["two", "Для двоих"], ["chain", "Дешёвый кофе"], ["work", "С ноутбуком"], ["free", "Бесплатно"]];
+const CHIPS = [["route", "🚶 Маршрут"], ["rec", "⭐ Советы"], ["now", "Открыто сейчас"], ["two", "Для двоих"], ["chain", "☕ Сетевые кафе"], ["work", "С ноутбуком"], ["free", "Бесплатно"]];
 function chips() {
   $("chips").innerHTML = CHIPS.filter(([k]) => k === "rec" ? recs : k === "route" ? route : true)
     .map(([k, t]) => `<button type="button" data-k="${k}" aria-pressed="${on[k]}">${t}</button>`).join("");
@@ -192,12 +192,12 @@ function draw() {
     const n = stopOf(p.id); el.classList.toggle("stop", n >= 0); el.lastChild.textContent = n >= 0 ? n + 1 : "";
   }
   const rank = o => o.s.open === true ? 0 : o.s.open === null ? 1 : 2;
-  shown.sort((a, b) => (a.r ? a.r.level : 9) - (b.r ? b.r.level : 9) || rank(a) - rank(b) || (a.m ?? 0) - (b.m ?? 0));
+  shown.sort((a, b) => (a.r ? a.r.level : 9) - (b.r ? b.r.level : 9) || rank(a) - rank(b) || (on.chain ? b.p.g[0] - a.p.g[0] : 0) || (a.m ?? 0) - (b.m ?? 0));
   $("count").textContent = shown.length + " " + places(shown.length) + ", открыто " + shown.filter(o => o.s.open === true).length;
   $("list").innerHTML = shown.map(({ p, s, r }) => `<button type="button" class="row" data-id="${p.id}">
     <span class="ico${r ? " rec" : ""}" style="--c:${CATS[p.c].c};--r:${r ? LEVEL[r.level][0] : ""}">${CATS[p.c].e}</span>
     <span><strong>${esc(p.n)}</strong><span class="meta"><span class="${s.cls}">${esc(s.txt)}</span></span>
-    <span class="meta">${esc(priceText(p))}</span>${r ? `<span class="why">${esc(r.why)}</span>` : ""}</span></button>`).join("")
+    <span class="meta">${esc(priceText(p))}${p.g ? `, ★ ${rate(p)} (${num(p.g[1])})` : ""}</span>${r ? `<span class="why">${esc(r.why)}</span>` : ""}</span></button>`).join("")
     || `<p class="empty">Ничего не подошло. Убери один из фильтров.</p>`;
 }
 $("list").addEventListener("click", e => { const b = e.target.closest(".row"); if (b) openCard(b.dataset.id); });
@@ -244,6 +244,8 @@ function zoomIn(id, key) {
 $("zoom").addEventListener("click", () => { $("zoom").hidden = true; });
 $("card").addEventListener("click", e => { const z = e.target.closest("[data-zoom]"); if (z && sel) zoomIn(sel, z.dataset.zoom); });
 
+const num = n => String(n).replace(/\B(?=(\d{3})+$)/g, " ");
+const rate = p => String(p.g[0]).replace(".", ",");
 function openCard(id) {
   const p = byId[id]; if (!p) return;
   sel = id; setPos("low"); draw();
@@ -259,9 +261,10 @@ function openCard(id) {
     <p>${esc(p.t)}</p>
     <dl><dt>Цена</dt><dd>${esc(priceText(p))}</dd>
       ${h ? `<dt>Сегодня</dt><dd>${esc(h)}</dd>` : ""}
+      ${p.g ? `<dt>Google</dt><dd>★ ${rate(p)} из 5, отзывов ${num(p.g[1])}</dd>` : ""}
       <dt>Адрес</dt><dd>${esc(p.a)}</dd></dl>
     <p><small>${esc(p.hn || trust)}${p.to ? `. Идёт до ${p.to.slice(8)}.${p.to.slice(5, 7)}` : ""}</small></p>
-    ${wcHtml(INSIDE[id])}${sitHtml(INSIDE[id])}<div class="go"><a href="https://www.google.com/maps/dir/?api=1&destination=${(p.gate || p.ll).join()}&travelmode=walking" target="_blank" rel="noopener">Маршрут</a>
+    ${wcHtml(INSIDE[id] || p.in)}${sitHtml(INSIDE[id] || p.in)}<div class="go"><a href="https://www.google.com/maps/dir/?api=1&destination=${(p.gate || p.ll).join()}&travelmode=walking" target="_blank" rel="noopener">Маршрут</a>
       <a href="https://www.google.com/maps/search/?api=1&query=${q}" target="_blank" rel="noopener">Открыть в Google</a></div>${insideHtml(id)}`;
   $("card").hidden = false; $("card").scrollTop = 0;
   $("card").querySelector(".x").onclick = closeCard;

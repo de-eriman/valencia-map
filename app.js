@@ -75,10 +75,11 @@ const freeToday = p => { const d = madrid(); return p.p === 0 || (p.fs && (d.dow
 const priceText = p => p.p > 0 && freeToday(p) ? "Сегодня бесплатно" : p.pt || (p.p ? p.p + " €" : "Бесплатно");
 
 // ---------- state ----------
-let me = null, sel = null, recs = null;
-const on = { now: false, rec: false, free: false, two: false, work: false, chain: false };
+let me = null, sel = null, recs = null, route = null;
+const on = { route: false, now: false, rec: false, free: false, two: false, work: false, chain: false };
 const cats = new Set();
 const recOf = id => recs && recs.map.get(id);
+const stopOf = id => route ? route.stops.findIndex(s => s.id === id) : -1;
 
 // Metres in a straight line from the live location, used only to sort the list.
 function dist(p) {
@@ -93,6 +94,7 @@ function visible(p) {
   if (s.over) return false;
   if (cats.size && !cats.has(p.c)) return false;
   if (on.now && s.open !== true) return false;
+  if (on.route && stopOf(p.id) < 0) return false;
   if (on.rec && !recOf(p.id)) return false;
   if (on.free && !freeToday(p)) return false;
   if (on.two && !p.two) return false;
@@ -126,6 +128,15 @@ map.on("style.load", () => {
     map.setPaintProperty(l.id, "text-halo-color", "#14171d");
     map.setPaintProperty(l.id, "text-halo-width", 1.2);
   }
+  // aerial photo, switched on with the round button
+  const base = map.getStyle().layers, top = base.reduce((n, l, i) => l.type === "symbol" ? n : i, 0);
+  map.addSource("air", { type: "raster", tileSize: 256, maxzoom: 19, attribution: "PNOA © Instituto Geográfico Nacional, CC BY 4.0",
+    tiles: ["https://www.ign.es/wmts/pnoa-ma?layer=OI.OrthoimageCoverage&style=default&tilematrixset=GoogleMapsCompatible&Service=WMTS&Request=GetTile&Version=1.0.0&Format=image/jpeg&TileMatrix={z}&TileCol={x}&TileRow={y}"] });
+  map.addLayer({ id: "air", type: "raster", source: "air", layout: { visibility: "none" } }, (base[top + 1] || {}).id);
+  map.addSource("route", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  map.addLayer({ id: "route-edge", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#0b0d11", "line-width": 8, "line-opacity": .7 } });
+  map.addLayer({ id: "route", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#60a5fa", "line-width": 4.5 } });
+  drawRoute();
   // public toilets from OpenStreetMap, shown when zoomed in
   const wc = { source: "openmaptiles", "source-layer": "poi", minzoom: 14, filter: ["==", ["get", "class"], "toilets"] };
   map.addLayer({ ...wc, id: "wc-dot", type: "circle", paint: { "circle-radius": 11, "circle-color": "#2563eb", "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 } });
@@ -139,21 +150,23 @@ for (const p of PLACES) {
   const el = document.createElement("div");
   el.className = "pin"; el.style.setProperty("--c", CATS[p.c].c);
   el.setAttribute("role", "button"); el.setAttribute("aria-label", p.n);
-  el.innerHTML = `<b>${CATS[p.c].e}</b>`;
+  el.innerHTML = `<b>${CATS[p.c].e}</b><i></i>`;
   el.addEventListener("click", e => { e.stopPropagation(); openCard(p.id); });
   pins.set(p.id, { el, marker: new maplibregl.Marker({ element: el }).setLngLat([p.ll[1], p.ll[0]]).addTo(map) });
 }
 map.on("click", closeCard);
 
 // ---------- drawing ----------
-const CHIPS = [["rec", "⭐ Советы"], ["now", "Открыто сейчас"], ["two", "Для двоих"], ["chain", "Дешёвый кофе"], ["work", "С ноутбуком"], ["free", "Бесплатно"]];
+const CHIPS = [["route", "🚶 Маршрут"], ["rec", "⭐ Советы"], ["now", "Открыто сейчас"], ["two", "Для двоих"], ["chain", "Дешёвый кофе"], ["work", "С ноутбуком"], ["free", "Бесплатно"]];
 function chips() {
-  $("chips").innerHTML = CHIPS.filter(([k]) => k !== "rec" || recs)
+  $("chips").innerHTML = CHIPS.filter(([k]) => k === "rec" ? recs : k === "route" ? route : true)
     .map(([k, t]) => `<button type="button" data-k="${k}" aria-pressed="${on[k]}">${t}</button>`).join("");
 }
 $("chips").addEventListener("click", e => {
   const k = e.target.dataset.k; if (!k) return;
-  on[k] = !on[k]; closeCard(); draw(); fit();
+  on[k] = !on[k]; closeCard(); draw();
+  if (k === "route" && on.route) { $("body").scrollTop = 0; setPos("mid"); }
+  fit();
 });
 $("cats").innerHTML = Object.entries(CATS).map(([k, c]) =>
   `<button type="button" data-k="${k}" aria-pressed="false" style="--c:${c.c}"><b>${c.e}</b>${c.n}</button>`).join("");
@@ -176,6 +189,7 @@ function draw() {
     el.style.display = ids.has(p.id) || sel === p.id ? "" : "none";
     el.classList.toggle("rec", !!r); el.classList.toggle("off", s.open === false); el.classList.toggle("sel", sel === p.id);
     if (r) el.style.setProperty("--r", LEVEL[r.level][0]);
+    const n = stopOf(p.id); el.classList.toggle("stop", n >= 0); el.lastChild.textContent = n >= 0 ? n + 1 : "";
   }
   const rank = o => o.s.open === true ? 0 : o.s.open === null ? 1 : 2;
   shown.sort((a, b) => (a.r ? a.r.level : 9) - (b.r ? b.r.level : 9) || rank(a) - rank(b) || (a.m ?? 0) - (b.m ?? 0));
@@ -193,7 +207,7 @@ function fit() {
   if (!pts.length || !Object.values(on).some(Boolean)) return;
   const b = new maplibregl.LngLatBounds();
   pts.forEach(p => b.extend([p.ll[1], p.ll[0]]));
-  const sheet = Math.min(innerHeight * .6, innerHeight - $("sheet").getBoundingClientRect().top + 40);
+  const sheet = $("sheet").dataset.pos === "low" ? 116 : innerHeight * .5 + 30;
   map.fitBounds(b, { padding: { top: 90, bottom: sheet, left: 50, right: 70 }, maxZoom: 15.5 });
 }
 
@@ -201,20 +215,31 @@ function fit() {
 const WC_NOTE = ["не подтверждено", "по отзывам и путеводителям", "по официальным данным"];
 const small = u => u.replace("/960px-", "/500px-");
 const wcHtml = i => i ? `<div class="wc ok${i.ok}"><b>WC</b><span>${esc(i.wc)}<small>${WC_NOTE[i.ok]}</small></span></div>` : "";
+const sitHtml = i => i && i.sit ? `<div class="wc sit"><b>🪑</b><span>${esc(i.sit)}<small>где посидеть</small></span></div>` : "";
+// Labels over a picture. f is the font size in the units of the picture.
+const KIND = { in: "#4ade80", sit: "#fde047", "": "#fff" };
+const labels = (m, f) => m.map(([x, y, s, k]) => k === "wc"
+  ? `<g><rect x="${x - f}" y="${y - f * .7}" width="${f * 2}" height="${f * 1.4}" rx="${f * .3}" fill="#2563eb" stroke="#fff" stroke-width="${f * .08}"/><text x="${x}" y="${y + f * .34}" font-size="${f * .95}" fill="#fff" text-anchor="middle" font-weight="700">WC</text></g>`
+  : `${k === "in" ? `<circle cx="${x}" cy="${y}" r="${f * .42}" fill="#16a34a" stroke="#fff" stroke-width="${f * .12}"/>` : ""}<text x="${x}" y="${k === "in" ? y + f * 1.45 : y + f * .35}" font-size="${f}" fill="${KIND[k]}" stroke="#0b0d11" stroke-width="${f * .22}" paint-order="stroke" stroke-linejoin="round" text-anchor="middle" font-weight="700">${esc(s)}</text>`).join("");
+const airUrl = b => "https://www.ign.es/wms-inspire/pnoa-ma?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=OI.OrthoimageCoverage&STYLES=&SRS=EPSG:3857&BBOX=" + b.join() + "&WIDTH=900&HEIGHT=900&FORMAT=image/jpeg";
+const airSvg = a => `<svg viewBox="0 0 900 900" role="img" aria-label="Вид сверху"><image href="${esc(airUrl(a.b))}" width="900" height="900"/><path d="${a.o}" fill="none" stroke="#22d3ee" stroke-width="5" stroke-linejoin="round"/><path d="${a.i}" fill="none" stroke="#fde047" stroke-width="4" stroke-linejoin="round"/>${labels(a.m, 34)}</svg>`;
+const planSvg = p => p.img ? `<img src="${esc(p.img)}" alt="План" loading="lazy" referrerpolicy="no-referrer">`
+  : `<svg viewBox="${p.box.join(" ")}" role="img" aria-label="План здания"><image href="${esc(p.u)}" width="1920" height="2716"/>${labels(p.m, p.box[2] * .042)}</svg>`;
 function insideHtml(id) {
   const i = INSIDE[id]; if (!i) return "";
-  const scheme = i.svg ? `<figure class="scheme" data-zoom="svg">${SCHEME[i.svg]}</figure><small>Упрощённая схема этажа 0, нарисована по официальному плану. Нажми, чтобы увеличить.</small>` : "";
-  const pic = i.pic ? `<figure class="scheme light" data-zoom="pic"><img src="${esc(i.pic[0])}" alt="${esc(i.pic[1])}" loading="lazy" referrerpolicy="no-referrer"></figure><small>${esc(i.pic[1])}. <a href="${esc(i.pic[2])}" target="_blank" rel="noopener">Сайт музея</a></small>` : "";
+  const scheme = i.svg ? `<figure class="scheme" data-zoom="svg">${SCHEME[i.svg]}</figure><small>Упрощённая схема этажа 0, нарисована по официальному плану.</small>` : "";
+  const plans = (i.plans || []).map((p, n) => `<figure class="scheme light" data-zoom="plan${n}">${planSvg(p)}</figure><small>${esc(p.cap)}. Источник: <a href="${esc(p.src[1])}" target="_blank" rel="noopener">${esc(p.src[0])}</a></small>`).join("");
   const link = i.link ? `<p><a href="${esc(i.link[1])}" target="_blank" rel="noopener">${esc(i.link[0])}</a></p>` : "";
-  return `<h3>Как устроено внутри</h3><ul>${i.plan.map(x => `<li>${esc(x)}</li>`).join("")}</ul>${scheme}${pic}${link}
-    <h3>Как выглядит</h3><div class="shots">${i.img.map((f, n) => `<figure><img src="${esc(small(f.u))}" alt="${esc(f.c)}" loading="lazy" referrerpolicy="no-referrer" data-zoom="${n}">
+  const air = i.air ? `<h3>Вид сверху</h3><figure class="scheme air" data-zoom="air">${airSvg(i.air)}</figure><small>${i.air.o ? `Голубым обведено здание${i.air.i ? ", жёлтым дворы" : ""}, север` : "Север"} вверху. Подписи примерные. Снимок PNOA © Instituto Geográfico Nacional, CC BY 4.0, контуры OpenStreetMap</small>` : "";
+  return `<h3>Как устроено внутри</h3><ul>${i.plan.map(x => `<li>${esc(x)}</li>`).join("")}</ul>${scheme}${plans}${link}${air}
+    <h3>Как выглядит, ${i.img.length} фото</h3><div class="shots">${i.img.map((f, n) => `<figure><img src="${esc(small(f.u))}" alt="${esc(f.c)}" loading="lazy" referrerpolicy="no-referrer" data-zoom="${n}">
       <figcaption>${esc(f.c)}<a href="${esc(f.p)}" target="_blank" rel="noopener">${esc(f.by)}, ${esc(f.lic)}</a></figcaption></figure>`).join("")}</div>`;
 }
 function zoomIn(id, key) {
-  const i = INSIDE[id];
-  $("zoom").innerHTML = (key === "svg" ? `<div class="big">${SCHEME[i.svg]}</div>` : key === "pic" ? `<div class="big light"><img src="${esc(i.pic[0])}" alt="" referrerpolicy="no-referrer"></div>`
+  const i = INSIDE[id], p = key.startsWith("plan") && i.plans[key.slice(4)];
+  $("zoom").innerHTML = (key === "svg" ? `<div class="big">${SCHEME[i.svg]}</div>` : key === "air" ? `<div class="big">${airSvg(i.air)}</div>` : p ? `<div class="big light">${planSvg(p)}</div>`
     : `<img src="${esc(i.img[key].u)}" alt="${esc(i.img[key].c)}" referrerpolicy="no-referrer">`) + `<button type="button" class="x" aria-label="Закрыть">×</button>`;
-  $("zoom").hidden = false;
+  $("zoom").hidden = false; $("zoom").scrollTo(0, 0);
 }
 $("zoom").addEventListener("click", () => { $("zoom").hidden = true; });
 $("card").addEventListener("click", e => { const z = e.target.closest("[data-zoom]"); if (z && sel) zoomIn(sel, z.dataset.zoom); });
@@ -222,21 +247,25 @@ $("card").addEventListener("click", e => { const z = e.target.closest("[data-zoo
 function openCard(id) {
   const p = byId[id]; if (!p) return;
   sel = id; setPos("low"); draw();
-  const s = statusOf(p), r = recOf(id), h = todayHours(p), q = encodeURIComponent(p.n + ", " + p.a + ", Valencia");
+  const s = statusOf(p), r = recOf(id), n = stopOf(id), h = todayHours(p), q = encodeURIComponent(p.n + ", " + p.a + ", Valencia");
   const trust = ["Часы не проверены, глянь в Google", "Часы из одного источника", "Часы проверены"][p.trust];
   $("card").innerHTML = `<div class="head"><span class="ico" style="--c:${CATS[p.c].c}">${CATS[p.c].e}</span>
       <div><h2>${esc(p.n)}</h2><span class="${s.cls}">${esc(s.txt)}</span></div>
       <button type="button" class="x" aria-label="Закрыть">×</button></div>
+    ${n >= 0 ? `<div class="step"><button type="button" data-go="${n - 1}" aria-label="Предыдущая остановка"${n ? "" : " disabled"}>‹</button>
+      <span><strong>Остановка ${n + 1} из ${route.stops.length}</strong>${esc(route.stops[n].time)}${route.stops[n].opt ? ", по желанию" : ""}</span>
+      <button type="button" data-go="${n + 1}" aria-label="Следующая остановка"${n < route.stops.length - 1 ? "" : " disabled"}>›</button></div>` : ""}
     ${r ? `<p class="adv" style="--r:${LEVEL[r.level][0]}">⭐ ${esc(r.why)}</p>` : ""}
     <p>${esc(p.t)}</p>
     <dl><dt>Цена</dt><dd>${esc(priceText(p))}</dd>
       ${h ? `<dt>Сегодня</dt><dd>${esc(h)}</dd>` : ""}
       <dt>Адрес</dt><dd>${esc(p.a)}</dd></dl>
     <p><small>${esc(p.hn || trust)}${p.to ? `. Идёт до ${p.to.slice(8)}.${p.to.slice(5, 7)}` : ""}</small></p>
-    ${wcHtml(INSIDE[id])}<div class="go"><a href="https://www.google.com/maps/dir/?api=1&destination=${p.ll[0]},${p.ll[1]}&travelmode=walking" target="_blank" rel="noopener">Маршрут</a>
+    ${wcHtml(INSIDE[id])}${sitHtml(INSIDE[id])}<div class="go"><a href="https://www.google.com/maps/dir/?api=1&destination=${p.ll[0]},${p.ll[1]}&travelmode=walking" target="_blank" rel="noopener">Маршрут</a>
       <a href="https://www.google.com/maps/search/?api=1&query=${q}" target="_blank" rel="noopener">Открыть в Google</a></div>${insideHtml(id)}`;
   $("card").hidden = false; $("card").scrollTop = 0;
   $("card").querySelector(".x").onclick = closeCard;
+  $("card").querySelectorAll("[data-go]").forEach(b => { b.onclick = () => openCard(route.stops[b.dataset.go].id); });
   map.easeTo({ center: [p.ll[1], p.ll[0]], zoom: Math.max(map.getZoom(), 15.3), padding: { bottom: Math.min($("card").offsetHeight, innerHeight * .6), top: 60, left: 0, right: 0 } });
   history.replaceState(null, "", "#" + id);
 }
@@ -298,6 +327,44 @@ function locate(fly) {
 }
 $("locate").addEventListener("click", () => locate(true));
 
+// ---------- aerial photo ----------
+$("air").addEventListener("click", () => {
+  if (!map.getLayer("air")) return;
+  const show = !$("air").classList.contains("on");
+  $("air").classList.toggle("on", show); $("air").setAttribute("aria-pressed", show);
+  map.setLayoutProperty("air", "visibility", show ? "visible" : "none");
+});
+
+// ---------- day route, edited separately in route.json ----------
+function drawRoute() {
+  const src = map.getSource("route"); if (!src) return;
+  src.setData(route ? { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: route.line } } : { type: "FeatureCollection", features: [] });
+}
+async function loadRoute() {
+  let r = null;
+  try { r = await (await fetch("route.json?t=" + Date.now(), { cache: "no-store" })).json(); } catch { return; }
+  const ok = r.stops && r.stops.length && r.stops.every(s => byId[s.id]) && madrid().stamp <= r.until;
+  route = ok ? r : null;
+  if (!route) on.route = false;
+  $("route").hidden = !route;
+  if (route) {
+    const ll = id => byId[id].ll.join(), main = r.stops.filter(s => !s.opt);
+    const all = "https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=" + ll(main[main.length - 1].id) + "&waypoints=" + encodeURIComponent(main.slice(0, -1).map(s => ll(s.id)).join("|"));
+    $("route").innerHTML = `<h2>🚶 ${esc(r.title)}</h2><p>${esc(r.intro)}</p><ol>${r.stops.map((s, n) => `<li${s.opt ? ' class="opt"' : ""}><button type="button" data-id="${s.id}"><b>${n + 1}</b>
+      <span><strong>${esc(byId[s.id].n)}</strong><em>${esc(s.time)}${s.opt ? ", по желанию" : ""}</em>${esc(s.do)}</span></button>${s.next ? `<small>${esc(s.next)}</small>` : ""}</li>`).join("")}</ol>
+      ${r.tips.map(x => `<p>${esc(x)}</p>`).join("")}<a href="${esc(all)}" target="_blank" rel="noopener">Весь маршрут в Google Картах</a>`;
+  }
+  drawRoute(); draw(); refresh(!!route);
+}
+$("route").addEventListener("click", e => { const b = e.target.closest("[data-id]"); if (b) openCard(b.dataset.id); });
+
+// A card opened by a link is drawn before the route and the advice arrive, so draw it again once.
+const seen = {};
+function refresh(has, key = "route") {
+  if (has && !seen[key] && sel && $("zoom").hidden && $("card").scrollTop < 5) openCard(sel);
+  if (has) seen[key] = true;
+}
+
 // ---------- advice layer, edited separately in recs.json ----------
 async function loadRecs() {
   let r = null;
@@ -307,10 +374,10 @@ async function loadRecs() {
   if (!recs) on.rec = false;
   $("recs").hidden = !recs;
   if (recs) $("recs").innerHTML = `<h2>⭐ ${esc(r.title)}</h2><p>${Object.values(LEVEL).map(([c, t]) => `<span style="--c:${c}">${t}</span>`).join("")}</p>`;
-  draw();
+  draw(); refresh(!!recs, "recs");
 }
 
-draw(); loadRecs(); locate(false);
+draw(); loadRecs(); loadRoute(); locate(false);
 if (byId[location.hash.slice(1)]) openCard(location.hash.slice(1));
-setInterval(() => { draw(); loadRecs(); }, 60000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) { draw(); loadRecs(); } });
+setInterval(() => { draw(); loadRecs(); loadRoute(); }, 60000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { draw(); loadRecs(); loadRoute(); } });

@@ -227,7 +227,7 @@ const planSvg = p => p.img ? `<img src="${esc(p.img)}" alt="План" loading="l
   : `<svg viewBox="${p.box.join(" ")}" role="img" aria-label="План здания"><image href="${esc(p.u)}" width="1920" height="2716"/>${labels(p.m, p.box[2] * .042)}</svg>`;
 function insideHtml(id) {
   const i = INSIDE[id]; if (!i) return "";
-  const scheme = i.svg ? `<figure class="scheme" data-zoom="svg">${SCHEME[i.svg]}</figure><small>Упрощённая схема этажа 0, нарисована по официальному плану.</small>` : "";
+  const scheme = i.svg ? `<figure class="scheme" data-zoom="svg">${SCHEME[i.svg]}</figure><small>${esc(i.cap || "Упрощённая схема этажа 0, нарисована по официальному плану")}</small>` : "";
   const plans = (i.plans || []).map((p, n) => `<figure class="scheme light" data-zoom="plan${n}">${planSvg(p)}</figure><small>${esc(p.cap)}. Источник: <a href="${esc(p.src[1])}" target="_blank" rel="noopener">${esc(p.src[0])}</a></small>`).join("");
   const link = i.link ? `<p><a href="${esc(i.link[1])}" target="_blank" rel="noopener">${esc(i.link[0])}</a></p>` : "";
   const air = i.air ? `<h3>Вид сверху</h3><figure class="scheme air" data-zoom="air">${airSvg(i.air)}</figure><small>${i.air.o ? `Голубым обведено здание${i.air.i ? ", жёлтым дворы" : ""}, север` : "Север"} вверху. Подписи примерные. Снимок PNOA © Instituto Geográfico Nacional, CC BY 4.0, контуры OpenStreetMap</small>` : "";
